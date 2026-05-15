@@ -1,0 +1,626 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SKILL Dynamic Loading + IndexedDB Demo</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { 
+      font-family: system-ui, -apple-system, sans-serif; 
+      max-width: 1000px; 
+      margin: 0 auto; 
+      padding: 20px;
+      background: #f5f5f5;
+    }
+    h1 { color: #333; }
+    h2 { color: #555; font-size: 1.1em; margin-top: 0; }
+    .panel {
+      background: white;
+      border-radius: 8px;
+      padding: 16px;
+      margin-bottom: 16px;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+    }
+    input, button, select, textarea {
+      padding: 8px 12px;
+      border: 1px solid #ddd;
+      border-radius: 4px;
+      font-size: 14px;
+    }
+    input { width: 200px; }
+    textarea { width: 100%; height: 60px; font-family: monospace; }
+    button { 
+      background: #007bff; 
+      color: white; 
+      border: none;
+      cursor: pointer;
+      margin-right: 4px;
+    }
+    button:hover { background: #0056b3; }
+    button:disabled { background: #ccc; cursor: not-allowed; }
+    button.secondary { background: #6c757d; }
+    button.secondary:hover { background: #545b62; }
+    button.danger { background: #dc3545; }
+    button.danger:hover { background: #c82333; }
+    button.success { background: #28a745; }
+    button.success:hover { background: #218838; }
+    .row { display: flex; gap: 8px; margin-bottom: 8px; flex-wrap: wrap; align-items: center; }
+    .col { display: flex; flex-direction: column; gap: 8px; }
+    .log {
+      background: #1e1e1e;
+      color: #d4d4d4;
+      padding: 12px;
+      border-radius: 4px;
+      max-height: 250px;
+      overflow-y: auto;
+      font-family: 'Monaco', 'Menlo', monospace;
+      font-size: 12px;
+      line-height: 1.5;
+    }
+    .log-entry { margin: 4px 0; }
+    .log-entry.info { color: #4ec9b0; }
+    .log-entry.success { color: #6a9955; }
+    .log-entry.error { color: #f14c4c; }
+    .log-entry.warn { color: #dcdcaa; }
+    .skill-card {
+      border: 1px solid #ddd;
+      border-radius: 4px;
+      padding: 12px;
+      margin: 8px 0;
+    }
+    .skill-card h3 { margin: 0 0 8px; font-size: 1em; }
+    .skill-card p { margin: 4px 0; color: #666; font-size: 0.9em; }
+    .skill-card .tags { font-size: 0.8em; color: #888; }
+    .skill-card.disabled { opacity: 0.5; }
+    .badge {
+      display: inline-block;
+      padding: 2px 6px;
+      border-radius: 3px;
+      font-size: 0.75em;
+      background: #e9ecef;
+      color: #495057;
+      margin-right: 4px;
+    }
+    #skills-container { max-height: 350px; overflow-y: auto; }
+    .result-box {
+      background: #f8f9fa;
+      border: 1px solid #e9ecef;
+      border-radius: 4px;
+      padding: 12px;
+      margin-top: 8px;
+      white-space: pre-wrap;
+      font-family: monospace;
+      font-size: 13px;
+      max-height: 150px;
+      overflow-y: auto;
+    }
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+      gap: 12px;
+      margin: 12px 0;
+    }
+    .stat-box {
+      background: #f8f9fa;
+      padding: 12px;
+      border-radius: 4px;
+      text-align: center;
+    }
+    .stat-box .value { font-size: 1.5em; font-weight: bold; color: #007bff; }
+    .stat-box .label { font-size: 0.8em; color: #666; }
+    .version-badge {
+      font-size: 0.7em;
+      background: #28a745;
+      color: white;
+      padding: 2px 6px;
+      border-radius: 3px;
+      margin-left: 4px;
+    }
+    .sample-chip {
+      background: #e9ecef;
+      padding: 4px 8px;
+      border-radius: 4px;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .sample-chip:hover { background: #007bff; color: white; }
+  </style>
+</head>
+<body>
+  <h1>🦐 SKILL System + IndexedDB</h1>
+  <p>Browser skill loading with persistent storage and version management</p>
+  
+  <!-- Sources Configuration Panel -->
+  <div class="panel">
+    <h2>⚙️ Source Configuration</h2>
+    <div class="row">
+      <input type="text" id="source-name" placeholder="Source name" value="clawhub" style="width: 150px;">
+      <input type="text" id="source-baseurl" placeholder="Base URL" value="https://clawhub.ai/skills" style="width: 300px;">
+      <button id="add-source-btn">Add Source</button>
+    </div>
+    <div id="sources-list" style="margin: 8px 0; font-size: 0.9em;"></div>
+    <div class="row">
+      <button id="clear-sources-btn" class="secondary">Clear All Sources</button>
+      <span id="sources-status" style="color: #888;"></span>
+    </div>
+  </div>
+  
+  <!-- Storage Stats Panel -->
+  <div class="panel">
+    <h2>📊 Storage Statistics</h2>
+    <div class="stats">
+      <div class="stat-box">
+        <div class="value" id="stat-total">0</div>
+        <div class="label">Total Skills</div>
+      </div>
+      <div class="stat-box">
+        <div class="value" id="stat-size">0 KB</div>
+        <div class="label">Cache Size</div>
+      </div>
+      <div class="stat-box">
+        <div class="value" id="stat-oldest">-</div>
+        <div class="label">Oldest Entry</div>
+      </div>
+      <div class="stat-box">
+        <div class="value" id="stat-newest">-</div>
+        <div class="label">Newest Entry</div>
+      </div>
+    </div>
+    <div class="row">
+      <button id="refresh-stats-btn" class="secondary">Refresh Stats</button>
+      <button id="load-cached-btn" class="secondary">Load Cached Skills</button>
+      <button id="clear-storage-btn" class="danger">Clear All Storage</button>
+    </div>
+  </div>
+  
+  <!-- Load Skills Panel -->
+  <div class="panel">
+    <h2>📥 Load Skills</h2>
+    <div class="row">
+      <input type="text" id="skill-name" placeholder="Skill name" value="github">
+      <button id="load-btn">Load from ClawHub</button>
+    </div>
+    <div class="row">
+      <span>Popular:</span>
+      <div class="sample-chip" data-skill="github">github</div>
+      <div class="sample-chip" data-skill="browser-automation">browser-automation</div>
+      <div class="sample-chip" data-skill="weather">weather</div>
+      <div class="sample-chip" data-skill="docker">docker</div>
+      <div class="sample-chip" data-skill="kubernetes">kubernetes</div>
+      <div class="sample-chip" data-skill="database">database</div>
+    </div>
+    <div class="row">
+      <button id="load-all-btn" class="secondary">Load All Popular</button>
+      <button id="refresh-all-btn" class="secondary">Refresh All (Force)</button>
+      <span id="load-status" style="color: #666;"></span>
+    </div>
+  </div>
+  
+  <!-- Skills Registry Panel -->
+  <div class="panel">
+    <h2>📦 Loaded Skills (<span id="skill-count">0</span>)</h2>
+    <div class="row">
+      <input type="text" id="search-query" placeholder="Search skills..." style="width: 300px;">
+      <button id="search-btn">Search</button>
+      <button id="clear-search-btn" class="secondary">Clear</button>
+    </div>
+    <div id="skills-container"></div>
+  </div>
+  
+  <!-- Tool Execution Demo -->
+  <div class="panel">
+    <h2>🔧 Tool Execution</h2>
+    <div class="row">
+      <select id="tool-select"><option value="">-- Select Tool --</option></select>
+    </div>
+    <div class="row">
+      <textarea id="tool-args">{"action": "info"}</textarea>
+    </div>
+    <div class="row">
+      <button id="execute-btn">Execute</button>
+    </div>
+    <div id="execute-result" class="result-box"></div>
+  </div>
+  
+  <!-- Event Log -->
+  <div class="panel">
+    <h2>📋 Event Log</h2>
+    <button id="clear-log-btn" class="secondary" style="margin-bottom: 8px;">Clear</button>
+    <div class="log" id="log"></div>
+  </div>
+
+  <script src="../dist/bundle.umd.js"></script>
+  <script>
+    // Configure sources (no built-in defaults)
+    const system = SkillDemo.createSkillSystem({ 
+      maxConcurrent: 3,
+      storageConfig: {
+        maxSkills: 50,
+        maxAgeMs: 60 * 60 * 1000, // 1 hour
+      },
+      sources: {
+        sources: [
+          { name: 'clawhub', baseUrl: 'https://clawhub.ai/skills' },
+        ],
+      },
+    });
+    
+    // ========================================================================
+    // UI Functions
+    // ========================================================================
+    
+    function log(message, type = '') {
+      const logEl = document.getElementById('log');
+      const time = new Date().toLocaleTimeString();
+      const entry = document.createElement('div');
+      entry.className = `log-entry ${type}`;
+      entry.textContent = `[${time}] ${message}`;
+      logEl.appendChild(entry);
+      logEl.scrollTop = logEl.scrollHeight;
+    }
+    
+    async function updateStats() {
+      try {
+        const stats = await system.getStorageStats();
+        document.getElementById('stat-total').textContent = stats.totalSkills;
+        document.getElementById('stat-size').textContent = formatBytes(stats.totalSizeBytes);
+        document.getElementById('stat-oldest').textContent = stats.oldestEntry 
+          ? formatAge(stats.oldestEntry) : '-';
+        document.getElementById('stat-newest').textContent = stats.newestEntry 
+          ? formatAge(stats.newestEntry) : '-';
+      } catch (e) {
+        console.error('Failed to get stats:', e);
+      }
+    }
+    
+    function formatBytes(bytes) {
+      if (bytes === 0) return '0 B';
+      const k = 1024;
+      const sizes = ['B', 'KB', 'MB'];
+      const i = Math.floor(Math.log(bytes) / Math.log(k));
+      return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i];
+    }
+    
+    function formatAge(timestamp) {
+      const diff = Date.now() - timestamp;
+      const minutes = Math.floor(diff / 60000);
+      if (minutes < 1) return 'just now';
+      if (minutes < 60) return `${minutes}m ago`;
+      const hours = Math.floor(minutes / 60);
+      if (hours < 24) return `${hours}h ago`;
+      return `${Math.floor(hours / 24)}d ago`;
+    }
+    
+    function updateUI() {
+      document.getElementById('skill-count').textContent = system.registry.count;
+      
+      const container = document.getElementById('skills-container');
+      const skills = system.registry.getAll();
+      
+      if (skills.length === 0) {
+        container.innerHTML = '<p style="color: #888;">No skills loaded. Try loading some above!</p>';
+      } else {
+        container.innerHTML = skills.map(skill => `
+          <div class="skill-card ${skill.enabled ? '' : 'disabled'}">
+            <h3>
+              ${skill.frontmatter.emoji || '📦'} ${skill.name}
+              ${skill.enabled ? '' : '<span class="badge">Disabled</span>'}
+            </h3>
+            <p>${skill.description || 'No description'}</p>
+            <p class="tags">Tags: ${skill.tags.join(', ') || 'none'}</p>
+            <p style="font-size: 0.8em; color: #888;">
+              Loaded: ${skill.loadedAt ? formatAge(skill.loadedAt) : 'unknown'}
+            </p>
+            <div class="actions">
+              <button onclick="toggleSkill('${skill.name}')">${skill.enabled ? 'Disable' : 'Enable'}</button>
+              <button onclick="testSkill('${skill.name}')">Test</button>
+              <button onclick="removeSkill('${skill.name}')" class="danger">Remove</button>
+            </div>
+          </div>
+        `).join('');
+      }
+      
+      // Update tool select
+      const toolSelect = document.getElementById('tool-select');
+      const tools = system.engine.getToolDefinitions();
+      const currentVal = toolSelect.value;
+      toolSelect.innerHTML = '<option value="">-- Select Tool --</option>' + 
+        tools.map(t => `<option value="${t.name}">${t.name}</option>`).join('');
+      if (tools.find(t => t.name === currentVal)) {
+        toolSelect.value = currentVal;
+      }
+    }
+    
+    async function loadSkill() {
+      const name = document.getElementById('skill-name').value.trim();
+      if (!name) return;
+      
+      const btn = document.getElementById('load-btn');
+      btn.disabled = true;
+      document.getElementById('load-status').textContent = `Loading ${name}...`;
+      
+      try {
+        const success = await system.loadSkill(name);
+        if (success) {
+          document.getElementById('load-status').textContent = `✓ Loaded ${name}`;
+          log(`Loaded skill: ${name}`, 'success');
+        } else {
+          document.getElementById('load-status').textContent = `✗ Failed to load ${name}`;
+          log(`Failed to load: ${name}`, 'error');
+        }
+      } catch (e) {
+        document.getElementById('load-status').textContent = `✗ Error: ${e.message}`;
+        log(`Error loading ${name}: ${e.message}`, 'error');
+      } finally {
+        btn.disabled = false;
+        updateUI();
+        updateStats();
+      }
+    }
+    
+    async function loadPopularSkills() {
+      const popular = ['github', 'browser-automation', 'weather', 'docker', 'kubernetes', 'database'];
+      
+      const btn = document.getElementById('load-all-btn');
+      btn.disabled = true;
+      document.getElementById('load-status').textContent = 'Loading...';
+      
+      try {
+        const result = await system.loadSkills(popular);
+        document.getElementById('load-status').textContent = 
+          `✓ ${result.loaded}/${popular.length} loaded (${result.failed} failed)`;
+        log(`Loaded ${result.loaded}/${popular.length} popular skills`, result.loaded > 0 ? 'success' : 'warn');
+      } catch (e) {
+        document.getElementById('load-status').textContent = `Error: ${e.message}`;
+        log(`Error loading skills: ${e.message}`, 'error');
+      } finally {
+        btn.disabled = false;
+        updateUI();
+        updateStats();
+      }
+    }
+    
+    async function refreshAll() {
+      const btn = document.getElementById('refresh-all-btn');
+      btn.disabled = true;
+      
+      try {
+        const skills = system.registry.getAll();
+        for (const skill of skills) {
+          await system.loader.load({ source: skill.source, forceReload: true });
+        }
+        log(`Refreshed ${skills.length} skills`, 'success');
+        updateUI();
+        updateStats();
+      } catch (e) {
+        log(`Error refreshing: ${e.message}`, 'error');
+      } finally {
+        btn.disabled = false;
+      }
+    }
+    
+    function searchSkills() {
+      const query = document.getElementById('search-query').value.trim();
+      const results = system.search(query, 50);
+      
+      const container = document.getElementById('skills-container');
+      if (results.length === 0) {
+        container.innerHTML = `<p style="color: #888;">No skills found matching "${query}"</p>`;
+      } else {
+        container.innerHTML = results.map(r => `
+          <div class="skill-card">
+            <h3>${r.skill.name} <span style="color:#888;font-weight:normal">(relevance: ${r.score})</span></h3>
+            <p>${r.skill.description || 'No description'}</p>
+            <p class="tags">Matched: ${r.matchedFields.join(', ')}</p>
+          </div>
+        `).join('');
+      }
+    }
+    
+    async function executeTool() {
+      const toolName = document.getElementById('tool-select').value;
+      const argsStr = document.getElementById('tool-args').value;
+      
+      if (!toolName) {
+        alert('Please select a tool');
+        return;
+      }
+      
+      let args = {};
+      try {
+        args = JSON.parse(argsStr);
+      } catch (e) {
+        args = { command: argsStr };
+      }
+      
+      const btn = document.getElementById('execute-btn');
+      btn.disabled = true;
+      document.getElementById('execute-result').textContent = 'Executing...';
+      
+      try {
+        const result = await system.engine.executeTool(toolName, args);
+        document.getElementById('execute-result').textContent = JSON.stringify(result, null, 2);
+        log(`Executed ${toolName}: ${result.success ? 'OK' : 'FAILED'}`, result.success ? 'success' : 'error');
+      } catch (e) {
+        document.getElementById('execute-result').textContent = `Error: ${e.message}`;
+        log(`Execute error: ${e.message}`, 'error');
+      } finally {
+        btn.disabled = false;
+      }
+    }
+    
+    function toggleSkill(name) {
+      system.registry.toggle(name);
+      updateUI();
+      log(`Toggled ${name}`, 'info');
+    }
+    
+    function testSkill(name) {
+      const toolName = `invoke_skill_${name}`;
+      document.getElementById('tool-select').value = toolName;
+      document.getElementById('tool-args').value = '{"action": "info"}';
+      executeTool();
+    }
+    
+    function removeSkill(name) {
+      system.registry.remove(name);
+      updateUI();
+      updateStats();
+      log(`Removed ${name}`, 'warn');
+    }
+    
+    async function loadCachedSkills() {
+      log('Loading cached skills from IndexedDB...', 'info');
+      const cached = await system.storage.getAll();
+      for (const skill of cached) {
+        if (!system.registry.has(skill.name)) {
+          system.registry.add(skill);
+        }
+      }
+      updateUI();
+      updateStats();
+      log(`Loaded ${cached.length} cached skills`, 'success');
+    }
+    
+    async function clearStorage() {
+      if (!confirm('Clear all cached skills from IndexedDB? This cannot be undone.')) return;
+      
+      try {
+        await system.clearStorage();
+        log('Storage cleared', 'warn');
+        updateUI();
+        updateStats();
+      } catch (e) {
+        log(`Error clearing storage: ${e.message}`, 'error');
+      }
+    }
+    
+    // ========================================================================
+    // Event Listeners
+    // ========================================================================
+    
+    document.getElementById('load-btn').addEventListener('click', loadSkill);
+    document.getElementById('load-all-btn').addEventListener('click', loadPopularSkills);
+    document.getElementById('refresh-all-btn').addEventListener('click', refreshAll);
+    document.getElementById('search-btn').addEventListener('click', searchSkills);
+    document.getElementById('execute-btn').addEventListener('click', executeTool);
+    document.getElementById('refresh-stats-btn').addEventListener('click', updateStats);
+    document.getElementById('load-cached-btn').addEventListener('click', loadCachedSkills);
+    document.getElementById('clear-storage-btn').addEventListener('click', clearStorage);
+    document.getElementById('clear-log-btn').addEventListener('click', () => {
+      document.getElementById('log').innerHTML = '';
+    });
+    document.getElementById('clear-search-btn').addEventListener('click', () => {
+      document.getElementById('search-query').value = '';
+      updateUI();
+    });
+    
+    document.getElementById('search-query').addEventListener('keypress', e => {
+      if (e.key === 'Enter') searchSkills();
+    });
+    
+    document.getElementById('skill-name').addEventListener('keypress', e => {
+      if (e.key === 'Enter') loadSkill();
+    });
+    
+    document.querySelectorAll('.sample-chip').forEach(chip => {
+      chip.addEventListener('click', () => {
+        document.getElementById('skill-name').value = chip.dataset.skill;
+        loadSkill();
+      });
+    });
+    
+    // Listen to registry events
+    system.registry.on(event => {
+      log(`${event.type}: ${event.skillName}`, getEventColor(event.type));
+      updateUI();
+      updateStats();
+    });
+    
+    function getEventColor(type) {
+      switch (type) {
+        case 'skill_added': return 'success';
+        case 'skill_removed': return 'error';
+        case 'skill_updated': return 'warn';
+        case 'skill_enabled': return 'info';
+        case 'skill_disabled': return 'info';
+        default: return '';
+      }
+    }
+    
+    // ========================================================================
+    // Source Configuration
+    // ========================================================================
+    
+    function updateSourcesList() {
+      const sources = system.loader.getSources().sources;
+      const container = document.getElementById('sources-list');
+      const status = document.getElementById('sources-status');
+      
+      if (sources.length === 0) {
+        container.innerHTML = '<span style="color: #888;">No sources configured</span>';
+        status.textContent = '';
+        return;
+      }
+      
+      container.innerHTML = sources.map(s => 
+        `<span class="badge" style="background: #007bff; margin-right: 4px;">${s.name}</span> ${s.baseUrl}`
+      ).join('<br>');
+      status.textContent = `${sources.length} source(s) configured`;
+    }
+    
+    function addSource() {
+      const nameInput = document.getElementById('source-name');
+      const baseUrlInput = document.getElementById('source-baseurl');
+      const name = nameInput.value.trim();
+      const baseUrl = baseUrlInput.value.trim();
+      
+      if (!name || !baseUrl) {
+        log('Please enter both source name and base URL', 'warn');
+        return;
+      }
+      
+      try {
+        const currentSources = system.loader.getSources();
+        system.loader.configureSources({
+          sources: [...currentSources.sources, { name, baseUrl }]
+        });
+        updateSourcesList();
+        log(`Added source: ${name} -> ${baseUrl}`, 'success');
+        nameInput.value = '';
+        baseUrlInput.value = '';
+      } catch (e) {
+        log(`Error adding source: ${e.message}`, 'error');
+      }
+    }
+    
+    function clearSources() {
+      system.loader.configureSources({ sources: [] });
+      updateSourcesList();
+      log('All sources cleared', 'info');
+    }
+    
+    // Source event listeners
+    document.getElementById('add-source-btn').addEventListener('click', addSource);
+    document.getElementById('clear-sources-btn').addEventListener('click', clearSources);
+    document.getElementById('source-name').addEventListener('keypress', e => {
+      if (e.key === 'Enter') addSource();
+    });
+    document.getElementById('source-baseurl').addEventListener('keypress', e => {
+      if (e.key === 'Enter') addSource();
+    });
+    
+    // Global handlers
+    window.toggleSkill = toggleSkill;
+    window.testSkill = testSkill;
+    window.removeSkill = removeSkill;
+    
+    // Initialize
+    updateUI();
+    updateStats();
+    updateSourcesList();
+    log('System initialized - configure sources to load skills', 'info');
+  </script>
+</body>
+</html>

@@ -1,0 +1,48 @@
+{
+  "name": "pi-agent-core-browser-skills",
+  "version": "1.0.0",
+  "description": "Browser-compatible SKILL dynamic loading system for pi-agent-core",
+  "type": "module",
+  "main": "dist/bundle.cjs.js",
+  "module": "dist/bundle.esm.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/bundle.esm.js",
+      "require": "./dist/bundle.cjs.js"
+    },
+    "./bundle": {
+      "browser": "./dist/bundle.umd.js",
+      "default": "./dist/bundle.esm.js"
+    }
+  },
+  "files": [
+    "dist",
+    "src"
+  ],
+  "scripts": {
+    "build": "tsc && rollup -c",
+    "dev": "tsc --watch",
+    "demo": "npx serve demo",
+    "test": "vitest run",
+    "lint": "eslint src --ext .ts"
+  },
+  "keywords": [
+    "pi-agent-core",
+    "skills",
+    "browser",
+    "agent",
+    "dynamic-loading"
+  ],
+  "author": "",
+  "license": "MIT",
+  "devDependencies": {
+    "@rollup/plugin-typescript": "^12.3.0",
+    "@types/node": "^25.7.0",
+    "rollup": "^4.60.3",
+    "tslib": "^2.8.1",
+    "typescript": "^5.0.0",
+    "vitest": "^1.0.0"
+  }
+}
